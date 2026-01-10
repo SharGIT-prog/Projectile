@@ -85,3 +85,53 @@ export function maxPossibleRangeLevel4(u:number,g:number,alphaDeg:number){
   const alpha = degToRad(alphaDeg)
   return (u*u) / (g * (1 + Math.sin(alpha)))
 }
+
+// Helpers to compute metrics for a shot
+export function computeFlightTime(level:number, params:{u:number,theta:number,h:number,g:number}){
+  const {u,theta,h,g} = params
+  if(level===1) return timeOfFlightLevel1(u,theta,g)
+  if(level===2) return timeOfFlightLevel2(h,g)
+  if(level===3) return timeOfFlightLevel3(u,theta,h,g)
+  // level 4: approximate using level1 formula
+  return timeOfFlightLevel1(u,theta,g)
+}
+
+export function computeRange(level:number, params:{u:number,theta:number,h:number,g:number,alpha?:number}){
+  const {u,theta,h,g,alpha} = params
+  if(level===1) return rangeLevel1(u,theta,g)
+  if(level===2) return rangeLevel2(u,h,g)
+  if(level===3) return rangeLevel3(u,theta,h,g)
+  if(level===4 && alpha!==undefined) return rangeAlongInclineLevel4(u,theta,alpha,g)
+  return 0
+}
+
+export function computeMaxHeight(level:number, params:{u:number,theta:number,h:number,g:number}){
+  const {u,theta,h,g} = params
+  if(level===1) return maxHeightLevel1(u,theta,g)
+  if(level===2) return h
+  if(level===3) return maxHeightLevel3(u,theta,h,g)
+  return h
+}
+
+export function computeImpactVelocity(level:number, params:{u:number,theta:number,h:number,g:number}){
+  const {u,theta,h,g} = params
+  const t = computeFlightTime(level,params)
+  if(level===1){
+    const thetaRad = degToRad(theta)
+    const vx = u * Math.cos(thetaRad)
+    const vy = u * Math.sin(thetaRad) - g * t
+    return Math.sqrt(vx*vx + vy*vy)
+  }
+  if(level===2){
+    const vx = u
+    const vy = g * t
+    return Math.sqrt(vx*vx + vy*vy)
+  }
+  if(level===3){
+    const thetaRad = degToRad(theta)
+    const vx = u * Math.cos(thetaRad)
+    const vy = u * Math.sin(thetaRad) - g * t
+    return Math.sqrt(vx*vx + vy*vy)
+  }
+  return 0
+}

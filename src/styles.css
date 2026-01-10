@@ -12,6 +12,16 @@ h1{margin:0 0 18px 0}
 button{background:var(--accent);border:none;color:#051025;padding:8px 12px;border-radius:6px;cursor:pointer}
 button:disabled{opacity:0.5;cursor:not-allowed}
 button.secondary{background:transparent;border:1px solid rgba(255,255,255,0.05);color:var(--muted)}
+
+/* Environment backgrounds for game mode */
+.app.env-earth{ background: linear-gradient(180deg,#1e3a5f 0%, #04243f 100%); }
+.app.env-moon{ background: linear-gradient(180deg,#1a1c24 0%, #05060a 100%); }
+.app.env-mars{ background: linear-gradient(180deg,#4b1707 0%, #160703 100%); }
+.app.env-mercury{ background: linear-gradient(180deg,#3b2b2b 0%, #1b1717 100%); }
+.app.env-jupiter{ background: linear-gradient(180deg,#3b2b1f 0%, #0b0806 100%); }
+.app.env-saturn{ background: linear-gradient(180deg,#efe3b9 0%, #e6d89a 100%); }
+.app.env-cosmic{ background: radial-gradient(circle at 20% 30%, #0b1020, #03020a 40%, #0b0b1b 100%); }
+
 .controls{display:flex;gap:12px;align-items:center;margin-top:12px}
 .slider{display:flex;flex-direction:column}
 .canvas{margin-top:12px;border-radius:8px;background:linear-gradient(180deg,#081024,#07101b);height:400px}
