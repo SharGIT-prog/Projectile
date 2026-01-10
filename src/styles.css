@@ -13,15 +13,26 @@ button{background:var(--accent);border:none;color:#051025;padding:8px 12px;borde
 button:disabled{opacity:0.5;cursor:not-allowed}
 button.secondary{background:transparent;border:1px solid rgba(255,255,255,0.05);color:var(--muted)}
 
-/* Environment backgrounds for game mode */
-.app.env-earth{ background: linear-gradient(180deg,#1e3a5f 0%, #04243f 100%); }
-.app.env-moon{ background: linear-gradient(180deg,#1a1c24 0%, #05060a 100%); }
-.app.env-mars{ background: linear-gradient(180deg,#4b1707 0%, #160703 100%); }
-.app.env-mercury{ background: linear-gradient(180deg,#3b2b2b 0%, #1b1717 100%); }
-.app.env-jupiter{ background: linear-gradient(180deg,#3b2b1f 0%, #0b0806 100%); }
-.app.env-saturn{ background: linear-gradient(180deg,#efe3b9 0%, #e6d89a 100%); }
-.app.env-cosmic{ background: radial-gradient(circle at 20% 30%, #0b1020, #03020a 40%, #0b0b1b 100%); }
+/* Environment backgrounds for the simulation wrapper */
+.sim-wrap.env-earth{ background: linear-gradient(180deg,#1e3a5f 0%, #04243f 100%); }
+.sim-wrap.env-moon{ background: linear-gradient(180deg,#1a1c24 0%, #05060a 100%); }
+.sim-wrap.env-mars{ background: linear-gradient(180deg,#4b1707 0%, #160703 100%); }
+.sim-wrap.env-mercury{ background: linear-gradient(180deg,#3b2b2b 0%, #1b1717 100%); }
+.sim-wrap.env-jupiter{ background: linear-gradient(180deg,#3b2b1f 0%, #0b0806 100%); }
+.sim-wrap.env-saturn{ background: linear-gradient(180deg,#efe3b9 0%, #e6d89a 100%); }
+.sim-wrap.env-cosmic{ background: radial-gradient(circle at 20% 30%, #0b1020, #03020a 40%, #0b0b1b 100%); }
+
+/* Simulation wrapper and score styles */
+.sim-wrap{border-radius:8px;overflow:hidden;position:relative;padding:8px}
+.sim-wrap .canvas{height:480px;background:transparent}
+
+.score-box{background:linear-gradient(90deg,#60a5fa,#7dd3fc);padding:12px;border-radius:8px;color:#021022;font-weight:700}
+.score-meta{display:flex;align-items:center;gap:12px}
+.score-high{background:#fef3c7;padding:8px;border-radius:6px;color:#92400e;font-weight:700}
+.score-details{background:rgba(255,255,255,0.03);padding:8px;border-radius:6px;margin-top:8px}
+.caret{cursor:pointer;transform:rotate(0);transition:transform .2s}
+.caret.open{transform:rotate(180deg)}
 
 .controls{display:flex;gap:12px;align-items:center;margin-top:12px}
 .slider{display:flex;flex-direction:column}
-.canvas{margin-top:12px;border-radius:8px;background:linear-gradient(180deg,#081024,#07101b);height:400px}
+.canvas{margin-top:12px;border-radius:8px;background:transparent;height:480px}

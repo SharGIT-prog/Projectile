@@ -19,6 +19,7 @@ export default function GameMode({ gravity, gravityPresets, onChangeGravity }: {
   const [roundTime,setRoundTime] = useState(20) // seconds
   const [timeLeft,setTimeLeft] = useState<number | null>(null)
   const [running,setRunning] = useState(false)
+  const [flightActive,setFlightActive] = useState(false)
   const [launchSignal,setLaunchSignal] = useState(0)
   const [resetSignal,setResetSignal] = useState(0)
 
@@ -34,6 +35,7 @@ export default function GameMode({ gravity, gravityPresets, onChangeGravity }: {
   const [highScore,setHighScore] = useState<number>(0)
   const [roundStartAt,setRoundStartAt] = useState<number| null>(null)
   const [lastAttemptTime,setLastAttemptTime] = useState<number | null>(null)
+  const [showDetails,setShowDetails] = useState(false)
 
   useEffect(()=>{
     let timer:any
@@ -72,6 +74,10 @@ export default function GameMode({ gravity, gravityPresets, onChangeGravity }: {
     setLastAttemptTime(taken)
     setLastScore(null) // clear before computing new
     setLastResult(null)
+    setFlightActive(true)
+    // stop the round timer immediately when launch occurs
+    setRunning(false)
+    setTimeLeft(null)
     setLaunchSignal(s=>s+1)
   }
 
@@ -85,6 +91,8 @@ export default function GameMode({ gravity, gravityPresets, onChangeGravity }: {
     if(scoring && scoring.totalWithBonus && scoring.totalWithBonus > highScore){
       setHighScore(scoring.totalWithBonus)
     }
+    // flight finished -> enable starting new rounds again
+    setFlightActive(false)
   }
 
   const setGravityPreset = (val:number)=>{
@@ -103,9 +111,9 @@ export default function GameMode({ gravity, gravityPresets, onChangeGravity }: {
   const envPreset = gravityPresets.find(p=>Math.abs(p.g - g) < 1e-6)
   const envClass = envPreset ? ('env-' + envPreset.name.toLowerCase()) : 'env-cosmic'
   return (
-    <div className={`panel game-mode ${envClass}`}>      <h2>Game Mode — Optimization Rounds</h2>
+    <div className={`panel game-mode`}>      <h2>Game Mode — Optimization Rounds</h2>
       <div style={{display:'flex',gap:12}}>
-        <div style={{flex:1}}>
+        <div style={{flex:1}} className={`sim-wrap ${envClass}`}>
           <Simulator hideControls params={{level,u,theta,h,alpha,g}} launchSignal={launchSignal} resetSignal={resetSignal} onFlightComplete={onFlightComplete} skin={skin} playMode={'game'} />
         </div>
 
@@ -146,13 +154,13 @@ export default function GameMode({ gravity, gravityPresets, onChangeGravity }: {
           <div style={{marginTop:8}}>
             <h4>Parameters</h4>
             <div>Speed: <input type="range" min={1} max={100} value={u} onChange={(e: React.ChangeEvent<HTMLInputElement>)=>setU(Number(e.target.value))} disabled={running} /> {u} m/s</div>
-            {level!==2 && (<div>Angle: <input type="range" min={0} max={90} value={theta} onChange={(e: React.ChangeEvent<HTMLInputElement>)=>setTheta(Number(e.target.value))} disabled={running} /> {theta}°</div>)}
-            {level!==1 && (<div>Height: <input type="range" min={0} max={50} value={h} onChange={(e: React.ChangeEvent<HTMLInputElement>)=>setH(Number(e.target.value))} disabled={running} /> {h} m</div>)}
-            {level===4 && (<div>Incline α: <input type="range" min={0} max={90} value={alpha} onChange={(e: React.ChangeEvent<HTMLInputElement>)=>setAlpha(Number(e.target.value))} disabled={running} /> {alpha}°</div>)}
+            {level!==2 && (<div>Angle: <input type="range" min={0} max={90} value={theta} onChange={(e: React.ChangeEvent<HTMLInputElement>)=>setTheta(Number(e.target.value))} disabled={running || flightActive} /> {theta}°</div>)}
+            {(level===2 || level===3) && (<div>Height: <input type="range" min={0} max={50} value={h} onChange={(e: React.ChangeEvent<HTMLInputElement>)=>setH(Number(e.target.value))} disabled={running || flightActive} /> {h} m</div>)}
+            {level===4 && (<div>Incline α: <input type="range" min={0} max={90} value={alpha} onChange={(e: React.ChangeEvent<HTMLInputElement>)=>setAlpha(Number(e.target.value))} disabled={running || flightActive} /> {alpha}°</div>)}
           </div>
 
           <div style={{marginTop:12,display:'flex',gap:8,alignItems:'center'}}>
-            <button onClick={startRound} className="secondary" disabled={running}>Start Round ({roundTime}s)</button>
+            <button onClick={startRound} className="secondary" disabled={running || flightActive}>Start Round ({roundTime}s)</button>
             {running ? <button onClick={stopRound} className="secondary">Stop Round</button> : null}
             <button onClick={launch} disabled={!running}>Launch</button>
             <div style={{marginLeft:8}}>Time left: {timeLeft!==null? `${timeLeft}s` : '-'}</div>
@@ -167,15 +175,27 @@ export default function GameMode({ gravity, gravityPresets, onChangeGravity }: {
 
             {lastScore && (
               <div style={{marginTop:8}}>
-                <h5>Score</h5>
-                <div>Total (raw): {lastScore.total.toFixed(2)}</div>
-                <div>Time bonus x{lastScore.timeBonus.toFixed(2)}</div>
-                <div><strong>Total (with bonus): {lastScore.totalWithBonus.toFixed(2)}</strong></div>
-                <div style={{marginTop:8}}>
-                  {lastScore.breakdown.map((b:any)=> (
-                    <div key={b.target}>{b.target}: {b.score.toFixed(2)} (you: {b.raw.toFixed(2)} best: {b.best.toFixed(2)})</div>
-                  ))}
+                <h5 style={{display:'flex',alignItems:'center',gap:8}}>
+                  <span>Score</span>
+                  <div className="score-box" style={{marginLeft:'auto'}}>{lastScore.totalWithBonus.toFixed(2)}</div>
+                </h5>
+
+                <div className="score-meta" style={{marginTop:8}}>
+                  <div>Raw: {lastScore.total.toFixed(2)}</div>
+                  <div>Time bonus x{lastScore.timeBonus.toFixed(2)}</div>
+                  <div style={{marginLeft:8}} className={lastScore.totalWithBonus === highScore ? 'score-high' : ''} title="Session high">{highScore ? `High: ${highScore.toFixed(2)}` : 'High: -'}</div>
+                  <span className={`caret ${showDetails ? 'open' : ''}`} onClick={()=>setShowDetails(s=>!s)} aria-expanded={showDetails} style={{marginLeft:'auto'}}>▾</span>
                 </div>
+
+                {showDetails && (
+                  <div className="score-details">
+                    {lastScore.breakdown.map((b:any)=> {
+                      const label = b.target === 'max_range' ? 'Range (m)' : b.target === 'max_height' ? 'Max height (m)' : b.target === 'min_time' ? 'Flight time (s)' : b.target
+                      return (<div key={b.target}>{label}: you {b.raw.toFixed(2)} • best {b.best.toFixed(2)} • score {b.score.toFixed(2)}</div>)
+                    })}
+                  </div>
+                )}
+
               </div>
             )}
 

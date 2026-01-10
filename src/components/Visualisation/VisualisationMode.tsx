@@ -18,7 +18,34 @@ export default function VisualisationMode({ gravity, gravityPresets, onChangeGra
   const [tValue, setTValue] = useState(1)
   const [result, setResult] = useState<React.ReactNode | null>(null)
 
+  const [launchSignal, setLaunchSignal] = useState(0)
+  const [resetSignal, setResetSignal] = useState(0)
+  const [flightActive, setFlightActive] = useState(false)
+
   const compute = ()=>{
+    const thetaRad = theta * Math.PI / 180
+
+    // time to max height and speed at max are common formulas; for horizontal mode (level 2) handle as special case
+    if(selected === 'time_to_max'){
+      if(level===2){ setResult(<div>Time to reach max height: 0 s (horizontal launch)</div>); return }
+      const tMax = (u * Math.sin(thetaRad)) / g
+      setResult(<div>
+        <div>Formula: t_max = (u * sin(θ)) / g</div>
+        <div>Substitute: u={u}, θ={theta}°, g={g}</div>
+        <div>Result: {tMax.toFixed(6)} s</div>
+      </div>); return
+    }
+
+    if(selected === 'vel_at_max'){
+      if(level===2){ setResult(<div>Speed at max height: {u.toFixed(6)} m/s (horizontal launch)</div>); return }
+      const vx = u * Math.cos(thetaRad)
+      setResult(<div>
+        <div>vx = u * cos(θ)</div>
+        <div>Substitute: u={u}, θ={theta}°</div>
+        <div>Result: {vx.toFixed(6)} m/s</div>
+      </div>); return
+    }
+
     // level 1
     if(level===1){
       if(selected==='time'){
@@ -73,6 +100,9 @@ export default function VisualisationMode({ gravity, gravityPresets, onChangeGra
           <div>Result: {r.toFixed(6)} m</div>
         </div>); return
       }
+      if(selected==='height'){
+        setResult(<div>Max height above the ground = initial height h = {h} m</div>); return
+      }
       if(selected==='velocity'){
         const pos = computePositionLevel2(u,h,g,tValue)
         const speed = Math.sqrt(pos.vx*pos.vx + pos.vy*pos.vy)
@@ -119,12 +149,22 @@ export default function VisualisationMode({ gravity, gravityPresets, onChangeGra
     // level 4 (inclined plane): provide range and time-of-impact estimation
     if(level===4){
       if(selected==='range'){
-        // approximate using formula
         const alphaRad = alpha * Math.PI / 180
-        const r = (2 * u*u * Math.cos(theta*Math.PI/180) * Math.sin((theta-alpha)*Math.PI/180)) / (g * Math.cos(alphaRad))
+        const thetaRad = theta * Math.PI / 180
+        const thetaRel = thetaRad - alphaRad
+        const u_par = u * Math.cos(thetaRel)
+        const u_perp = u * Math.sin(thetaRel)
+        const g_par = g * Math.sin(alphaRad)
+        const g_perp = g * Math.cos(alphaRad)
+        if(!(Math.abs(g_perp) > 1e-9)){
+          setResult(<div>Cannot compute range: incline angle causes g_perp≈0</div>); return
+        }
+        const T = 2 * u_perp / g_perp
+        const R = u_par * T - 0.5 * g_par * T * T
         setResult(<div>
-          <div>Formula: R = (2 * u^2 * cos(θ) * sin(θ - α)) / (g * cos(α))</div>
-          <div>Result: {r.toFixed(6)} m (along incline)</div>
+          <div>Compute in incline-frame: x'(t)=u_par*t - 0.5*g_par*t² where u_par=u*cos(θ-α)</div>
+          <div>t_hit = 2*u_perp / g_perp where u_perp=u*sin(θ-α)</div>
+          <div>Result: R = {R.toFixed(6)} m (along incline)</div>
         </div>); return
       }
       if(selected==='velocity'){
@@ -148,24 +188,42 @@ export default function VisualisationMode({ gravity, gravityPresets, onChangeGra
 
     setResult(<div>-</div>)
   }
-
   const setGravityPick = (val:number)=>{
     const preset = gravityPresets.find(p=>Math.abs(p.g - val) < 1e-6) || {name:'Custom', g:val, cls:'cosmic'}
     setG(val)
     onChangeGravity(preset)
   }
 
+  const envPreset = gravityPresets.find(p=>Math.abs(p.g - g) < 1e-6)
+  const envClass = envPreset ? ('env-' + envPreset.name.toLowerCase()) : 'env-cosmic'
+
+  const doLaunch = ()=>{
+    if(flightActive) return
+    setFlightActive(true)
+    setLaunchSignal(s=>s+1)
+  }
+  const doReset = ()=>{
+    setResetSignal(s=>s+1)
+    setFlightActive(false)
+  }
+
+  const onFlightCompleteLocal = (res:any)=>{
+    // Show summary briefly
+    setResult(<div>Range: {res.range.toFixed(3)} m • Max H: {res.maxHeight.toFixed(3)} m • Time: {res.flightTime.toFixed(3)} s</div>)
+    setFlightActive(false)
+  }
+
   return (
     <div className="panel">
       <h2>Visualisation Mode — Simulation + Calculator</h2>
       <div style={{display:'flex',gap:12}}>
-        <div style={{flex:1}}>
-          <Simulator params={{level,u,theta,h,alpha,g}} skin={'metal'} playMode={'sim'} />
+        <div style={{flex:1}} className={`sim-wrap ${envClass}`}>
+          <Simulator hideControls params={{level,u,theta,h,alpha,g}} skin={'metal'} playMode={'sim'} launchSignal={launchSignal} resetSignal={resetSignal} onFlightComplete={onFlightCompleteLocal} />
         </div>
         <div style={{width:360}} className="panel">
           <div style={{display:'flex',gap:8,alignItems:'center'}}>
             <label>Level</label>
-            <select value={level} onChange={(e: React.ChangeEvent<HTMLSelectElement>)=>setLevel(Number(e.target.value))}>
+            <select value={level} onChange={(e: React.ChangeEvent<HTMLSelectElement>)=>setLevel(Number(e.target.value))} disabled={flightActive}>
               <option value={1}>1 — Normal</option>
               <option value={2}>2 — Horizontal</option>
               <option value={3}>3 — From Height</option>
@@ -175,17 +233,46 @@ export default function VisualisationMode({ gravity, gravityPresets, onChangeGra
 
           <div style={{marginTop:8}}>
             <h4>Parameters</h4>
-            <div>Speed: <input type="range" min={1} max={100} value={u} onChange={(e: React.ChangeEvent<HTMLInputElement>)=>setU(Number(e.target.value))} /> {u} m/s</div>
-            {level!==2 && (<div>Angle: <input type="range" min={0} max={90} value={theta} onChange={(e: React.ChangeEvent<HTMLInputElement>)=>setTheta(Number(e.target.value))} /> {theta}°</div>)}
-            {level!==1 && (<div>Height: <input type="range" min={0} max={50} value={h} onChange={(e: React.ChangeEvent<HTMLInputElement>)=>setH(Number(e.target.value))} /> {h} m</div>)}
-            {level===4 && (<div>Incline α: <input type="range" min={0} max={90} value={alpha} onChange={(e: React.ChangeEvent<HTMLInputElement>)=>setAlpha(Number(e.target.value))} /> {alpha}°</div>)}
+            <div style={{display:'flex',alignItems:'center',gap:8}}>Speed:
+              <input type="range" min={1} max={200} value={u} onChange={(e: React.ChangeEvent<HTMLInputElement>)=>setU(Number(e.target.value))} disabled={flightActive} />
+              <input type="number" value={u} onChange={(e)=>setU(Number(e.target.value))} style={{width:80}} disabled={flightActive} /> {u} m/s
+            </div>
 
-            <div style={{marginTop:8}}>
+            {level!==2 && (
+              <div style={{display:'flex',alignItems:'center',gap:8}}>
+                Angle:
+                <input type="range" min={0} max={90} value={theta} onChange={(e: React.ChangeEvent<HTMLInputElement>)=>setTheta(Number(e.target.value))} disabled={flightActive} />
+                <input type="number" value={theta} onChange={(e)=>setTheta(Number(e.target.value))} style={{width:80}} disabled={flightActive} /> {theta}°
+              </div>
+            )}
+
+            {(level===2 || level===3) && (
+              <div style={{display:'flex',alignItems:'center',gap:8}}>
+                Height:
+                <input type="range" min={0} max={200} value={h} onChange={(e: React.ChangeEvent<HTMLInputElement>)=>setH(Number(e.target.value))} disabled={flightActive} />
+                <input type="number" value={h} onChange={(e)=>setH(Number(e.target.value))} style={{width:80}} disabled={flightActive} /> {h} m
+              </div>
+            )}
+
+            {level===4 && (
+              <div style={{display:'flex',alignItems:'center',gap:8}}>
+                Incline α:
+                <input type="range" min={0} max={90} value={alpha} onChange={(e: React.ChangeEvent<HTMLInputElement>)=>setAlpha(Number(e.target.value))} disabled={flightActive} />
+                <input type="number" value={alpha} onChange={(e)=>setAlpha(Number(e.target.value))} style={{width:80}} disabled={flightActive} /> {alpha}°
+              </div>
+            )}
+
+            <div style={{display:'flex',alignItems:'center',gap:8,marginTop:8}}>
               <label>Gravity preset</label>
-              <select value={g} onChange={(e)=>setGravityPick(Number(e.target.value))}>
+              <select value={g} onChange={(e)=>setGravityPick(Number(e.target.value))} disabled={flightActive}>
                 {gravityPresets.map(p=> <option key={p.name} value={p.g}>{p.name} ({p.g} m/s²)</option>)}
                 <option value={0}>Custom...</option>
               </select>
+            </div>
+
+            <div style={{display:'flex',gap:8,marginTop:12}}>
+              <button onClick={doLaunch} disabled={flightActive}>Launch</button>
+              <button onClick={doReset}>Reset</button>
             </div>
           </div>
 
@@ -194,7 +281,7 @@ export default function VisualisationMode({ gravity, gravityPresets, onChangeGra
             <div>
               <label>Quantity</label>
               <select value={selected} onChange={(e: React.ChangeEvent<HTMLSelectElement>)=>setSelected(e.target.value as any)}>
-                <option value={'range'}>Horizontal range</option>
+                <option value={'range'}>{level===4? 'Range on Incline' : 'Horizontal range'}</option>
                 <option value={'height'}>Maximum height above ground</option>
                 <option value={'time'}>Time of flight</option>
                 <option value={'velocity'}>Velocity at time t</option>
@@ -204,12 +291,12 @@ export default function VisualisationMode({ gravity, gravityPresets, onChangeGra
               {selected === 'velocity' && (
                 <div style={{marginTop:6}}>
                   <label>t (s):</label>
-                  <input type="number" min="0" step="0.01" value={tValue} onChange={(e)=>setTValue(Number(e.target.value))} />
+                  <input type="number" min="0" step="0.01" value={tValue} onChange={(e)=>setTValue(Number(e.target.value))} disabled={flightActive} />
                 </div>
               )}
             </div>
             <div style={{marginTop:8}}>
-              <button onClick={compute}>Compute</button>
+              <button onClick={compute} disabled={flightActive}>Compute</button>
             </div>
 
             <div style={{marginTop:12}}>

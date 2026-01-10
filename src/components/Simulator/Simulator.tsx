@@ -28,30 +28,101 @@ export default function Simulator({ onScore, playMode, skin, hideControls, param
     canvas.height = canvas.clientHeight * devicePixelRatio
     ctx.scale(devicePixelRatio,devicePixelRatio)
 
-    const originX = 50
-    const originY = canvas.clientHeight - 20
-    const alphaRad = alpha * Math.PI / 180
-
+    // compute dynamic layout parameters per-draw to auto-fit the whole trajectory
     const draw = (t:number)=>{
       const now = t
       const dt = lastFrameRef.current ? (t - lastFrameRef.current)/1000 : 0
       lastFrameRef.current = t
       ctx.clearRect(0,0,canvas.clientWidth,canvas.clientHeight)
-      // draw ground
-      ctx.fillStyle = '#123'
-      ctx.fillRect(0,originY,canvas.clientWidth,canvas.clientHeight-originY)
 
-      // thin grid lines
+      // sample analytic trajectory across time to determine extents (world coordinates)
+      let tf = 2 // fallback
+      if(level===1){ tf = timeOfFlightLevel1(u,theta,g) }
+      else if(level===2){ tf = timeOfFlightLevel2(h,g) }
+      else if(level===3){ tf = timeOfFlightLevel3(u,theta,h,g) }
+      else {
+        // incline: compute using incline-frame math (see below)
+        const alphaRad = alpha * Math.PI / 180
+        const thetaRad = theta * Math.PI / 180
+        const thetaRel = thetaRad - alphaRad
+        const u_par = u * Math.cos(thetaRel)
+        const u_perp = u * Math.sin(thetaRel)
+        const g_perp = g * Math.cos(alphaRad)
+        if(Math.abs(g_perp) > 1e-9){
+          tf = 2 * u_perp / g_perp
+          if(!(tf>0)) tf = timeOfFlightLevel1(u,theta,g)
+        } else {
+          tf = timeOfFlightLevel1(u,theta,g)
+        }
+      }
+
+      // sample points to compute bounds
+      const samples = 240
+      const worldPts:Array<{x:number,y:number}> = []
+      for(let i=0;i<=samples;i++){
+        const tt = (i/samples) * tf
+        let wx = 0, wy = 0
+        if(level===1){ const p = computePositionLevel1(u,theta,g,tt); wx = p.x; wy = p.y }
+        else if(level===2){ const p = computePositionLevel2(u,h,g,tt); wx = p.x; wy = p.y }
+        else if(level===3){ const p = computePositionLevel3(u,theta,h,g,tt); wx = p.x; wy = p.y }
+        else {
+          // incline frame
+          const alphaRad = alpha * Math.PI / 180
+          const thetaRad = theta * Math.PI / 180
+          const thetaRel = thetaRad - alphaRad
+          const u_par = u * Math.cos(thetaRel)
+          const u_perp = u * Math.sin(thetaRel)
+          const g_par = g * Math.sin(alphaRad)
+          const g_perp = g * Math.cos(alphaRad)
+          const xprime = u_par * tt - 0.5 * g_par * tt * tt
+          const yprime = u_perp * tt - 0.5 * g_perp * tt * tt
+          const xw = xprime * Math.cos(alphaRad) - yprime * Math.sin(alphaRad)
+          const yw = xprime * Math.sin(alphaRad) + yprime * Math.cos(alphaRad)
+          wx = xw; wy = Math.max(yw, 0)
+        }
+        worldPts.push({x:wx,y:wy})
+      }
+
+      // compute bounds (we keep minY at 0 so ground aligned)
+      let minX = Infinity, maxX = -Infinity, maxY = 0
+      for(const p of worldPts){ if(p.x < minX) minX = p.x; if(p.x > maxX) maxX = p.x; if(p.y > maxY) maxY = p.y }
+      if(minX === Infinity){ minX = 0; maxX = 10 }
+      if(maxY < 0) maxY = 0
+
+      // mapping to canvas with margins
+      const margin = 24
+      const cw = canvas.clientWidth
+      const ch = canvas.clientHeight
+      const widthWorld = Math.max(1, maxX - Math.min(0, minX))
+      const heightWorld = Math.max(1, maxY - 0)
+      let scaleX = (cw - 2*margin) / widthWorld
+      let scaleY = (ch - 2*margin) / heightWorld
+      let localScale = Math.min(scaleX, scaleY)
+      // clamp scale to reasonable bounds
+      localScale = Math.max(4, Math.min(localScale, 80))
+
+      const worldOffsetX = Math.min(0, minX)
+      const mapX = (wx:number) => Math.round(margin + (wx - worldOffsetX) * localScale)
+      const mapY = (wy:number) => Math.round(ch - margin - (wy - 0) * localScale)
+
+      // draw ground using mapped coordinates
+      const groundY = mapY(0)
+      ctx.fillStyle = '#123'
+      ctx.fillRect(0, groundY, cw, ch - groundY)
+
+      // thin grid lines (approximate grid at 1m intervals scaled)
       ctx.save()
       ctx.strokeStyle = 'rgba(255,255,255,0.03)'
       ctx.lineWidth = 1
-      for(let gx=0; gx<canvas.clientWidth; gx+=50){
+      const metersPerVLine = Math.max(1, Math.round(50 / localScale))
+      for(let gx = Math.floor(worldOffsetX); gx < worldOffsetX + (cw - 2*margin)/localScale + 2; gx += metersPerVLine){
+        const px = mapX(gx)
         ctx.beginPath()
-        ctx.moveTo(gx, originY - 0)
-        ctx.lineTo(gx, 0)
+        ctx.moveTo(px, groundY)
+        ctx.lineTo(px, 0)
         ctx.stroke()
       }
-      for(let gy=originY; gy>0; gy-=50){
+      for(let gy = 0; gy < ch; gy += Math.max(50, Math.round(30 * (50/localScale)))){
         ctx.beginPath()
         ctx.moveTo(0, gy)
         ctx.lineTo(200, gy)
@@ -59,15 +130,18 @@ export default function Simulator({ onScore, playMode, skin, hideControls, param
       }
       ctx.restore()
 
-      // draw incline indicator if level 4
+      // draw incline line if level 4
       if(level === 4){
+        // compute incline endpoints in world coords for x from 0..maxX
         ctx.save()
         ctx.strokeStyle = '#2dd4bf'
         ctx.lineWidth = 2
         ctx.beginPath()
-        ctx.moveTo(0, originY)
-        const rise = Math.tan(alpha * Math.PI / 180) * canvas.clientWidth
-        ctx.lineTo(canvas.clientWidth, originY - rise)
+        const startPx = mapX(0), startPy = mapY(0)
+        ctx.moveTo(startPx, startPy)
+        const endPx = mapX(maxX)
+        const slopeY = mapY(0) - mapY(Math.tan(alpha * Math.PI/180) * (maxX))
+        ctx.lineTo(endPx, mapY(Math.tan(alpha * Math.PI/180) * (maxX)))
         ctx.stroke()
         ctx.restore()
       }
@@ -79,11 +153,11 @@ export default function Simulator({ onScore, playMode, skin, hideControls, param
         y: p.y + p.vy * dt,
         vy: p.vy + 20 * dt,
         life: p.life - dt
-      })).filter((p:{x:number,y:number,vx:number,vy:number,life:number}) => p.life > 0) 
+      })).filter((p:{x:number,y:number,vx:number,vy:number,life:number}) => p.life > 0)
 
       for(const p of particlesRef.current){
-        const px = originX + p.x * scale
-        const py = originY - p.y * scale
+        const px = mapX(p.x)
+        const py = mapY(p.y)
         const a = Math.max(0, Math.min(1, p.life / 0.7))
         ctx.fillStyle = `rgba(250,204,21,${a*0.7})`
         ctx.beginPath()
@@ -91,14 +165,14 @@ export default function Simulator({ onScore, playMode, skin, hideControls, param
         ctx.fill()
       }
 
-      // draw trail with fading alpha
+      // draw trail
       for(let i=0;i<points.length;i++){
         const p = points[i]
-        const px = originX + p.x * scale
-        const py = originY - p.y * scale
-        const alpha = (i+1)/points.length
-        ctx.fillStyle = `rgba(96,165,250,${alpha*0.9})`
-        const radius = 6 * (0.6 + alpha*0.6)
+        const px = mapX(p.x)
+        const py = mapY(p.y)
+        const alphaFade = (i+1)/points.length
+        ctx.fillStyle = `rgba(96,165,250,${alphaFade*0.9})`
+        const radius = 6 * (0.6 + alphaFade*0.6)
         ctx.beginPath()
         ctx.arc(px,py,radius,0,Math.PI*2)
         ctx.fill()
@@ -107,35 +181,32 @@ export default function Simulator({ onScore, playMode, skin, hideControls, param
       // draw projectile at last point and height indicator for levels 2 & 3
       if(points.length>0){
         const last = points[points.length-1]
-        const x = originX + last.x * scale
-        const y = originY - last.y * scale
+        const x = mapX(last.x)
+        const y = mapY(last.y)
 
-        // height indicator for Horizontal/From-Height: vertical line down to ground that follows projectile
         if(level===2 || level===3){
           ctx.save()
           ctx.strokeStyle = 'rgba(255,255,255,0.15)'
           ctx.setLineDash([4,4])
           ctx.beginPath()
           ctx.moveTo(x, y)
-          ctx.lineTo(x, originY)
+          ctx.lineTo(x, mapY(0))
           ctx.stroke()
           ctx.restore()
 
-          // label height near projectile
           ctx.fillStyle = '#ffffff'
           ctx.font = '12px sans-serif'
           const hLabel = `${Math.max(last.y,0).toFixed(2)} m`
           ctx.fillText(hLabel, x + 8, y - 8)
         }
 
-        // skin color mapping (visual only)
+        // skin color and drawing
         const skinColor = skin === 'tennis' ? '#86efac' : (skin === 'cannon' ? '#94a3b8' : (skin==='arrow'? '#fca5a5' : (skin==='meteor'? '#fb923c' : '#cbd5e1')))
         ctx.fillStyle = skinColor
         ctx.beginPath()
         ctx.arc(x,y,10,0,Math.PI*2)
         ctx.fill()
 
-        // add glow
         ctx.beginPath()
         ctx.fillStyle = skinColor
         ctx.globalAlpha = 0.12
@@ -143,12 +214,14 @@ export default function Simulator({ onScore, playMode, skin, hideControls, param
         ctx.fill()
         ctx.globalAlpha = 1
 
-        // if level 4 and last point includes s, draw projection point along incline
+        // for incline, draw projection point (s along incline)
         const lastWithS = points[points.length-1] as any
         if(level===4 && lastWithS && typeof lastWithS.s === 'number'){
           const s = lastWithS.s
-          const px = originX + s * Math.cos(alphaRad) * scale
-          const py = originY - s * Math.sin(alphaRad) * scale
+          // compute world coords of (s,0) in incline frame
+          const alphaRad = alpha * Math.PI / 180
+          const px = mapX(s * Math.cos(alphaRad) - 0 * Math.sin(alphaRad))
+          const py = mapY(s * Math.sin(alphaRad) + 0 * Math.cos(alphaRad))
           ctx.save()
           ctx.fillStyle = '#fef08a'
           ctx.beginPath()
@@ -163,55 +236,55 @@ export default function Simulator({ onScore, playMode, skin, hideControls, param
         const elapsed = (now - launchStartRef.current)/1000
         let tSim = elapsed
         let stop = false
-        let pos
+        let wx = 0, wy = 0, sAlong = undefined
+
         if(level===1){
-          const tf = timeOfFlightLevel1(u,theta,g)
-          setFlightTime(tf)
-          if(tSim>tf){ tSim = tf; stop=true }
-          pos = computePositionLevel1(u,theta,g,tSim)
+          const tfLocal = timeOfFlightLevel1(u,theta,g)
+          setFlightTime(tfLocal)
+          if(tSim>tfLocal){ tSim = tfLocal; stop=true }
+          const p = computePositionLevel1(u,theta,g,tSim); wx = p.x; wy = p.y
         } else if(level===2){
-          const tf = timeOfFlightLevel2(h,g)
-          setFlightTime(tf)
-          if(tSim>tf){ tSim=tf; stop=true }
-          pos = computePositionLevel2(u,h,g,tSim)
+          const tfLocal = timeOfFlightLevel2(h,g)
+          setFlightTime(tfLocal)
+          if(tSim>tfLocal){ tSim = tfLocal; stop=true }
+          const p = computePositionLevel2(u,h,g,tSim); wx = p.x; wy = p.y
         } else if(level===3){
-          const tf = timeOfFlightLevel3(u,theta,h,g)
-          setFlightTime(tf)
-          if(tSim>tf){ tSim=tf; stop=true }
-          pos = computePositionLevel3(u,theta,h,g,tSim)
+          const tfLocal = timeOfFlightLevel3(u,theta,h,g)
+          setFlightTime(tfLocal)
+          if(tSim>tfLocal){ tSim = tfLocal; stop=true }
+          const p = computePositionLevel3(u,theta,h,g,tSim); wx = p.x; wy = p.y
         } else {
-          // level 4: compute time to hit inclined plane y = x * tan(alpha)
-          const alphaRad = alpha * Math.PI / 180
-          const thetaRad = theta * Math.PI / 180
-          // solve y - x * tan(alpha) = 0 --> (-0.5*g) t^2 + u*sin(theta)*t - u*cos(theta)*t*tan(alpha) = 0
-          // which reduces to: (-0.5*g) t^2 + u*(sin(theta) - cos(theta)*tan(alpha)) * t = 0
-          const B = u * (Math.sin(thetaRad) - Math.cos(thetaRad) * Math.tan(alphaRad))
-          const A = -0.5 * g
+          // incline coordinate approach
+          const alphaRad = alpha * Math.PI/180
+          const thetaRad = theta * Math.PI/180
+          const thetaRel = thetaRad - alphaRad
+          const u_par = u * Math.cos(thetaRel)
+          const u_perp = u * Math.sin(thetaRel)
+          const g_par = g * Math.sin(alphaRad)
+          const g_perp = g * Math.cos(alphaRad)
           let tHit = 0
-          if(Math.abs(A) > 1e-12){
-            tHit = -B / A // positive root (t>0)
+          if(Math.abs(g_perp) > 1e-9){
+            tHit = 2 * u_perp / g_perp
           }
-          if(tHit <= 0 || !isFinite(tHit)){
-            // fallback to normal time of flight
-            const tf = timeOfFlightLevel1(u,theta,g)
-            setFlightTime(tf)
-            if(tSim>tf){ tSim=tf; stop=true }
-            pos = computePositionLevel1(u,theta,g,tSim)
+          if(!(tHit>0)){
+            const tfLocal = timeOfFlightLevel1(u,theta,g)
+            setFlightTime(tfLocal)
+            if(tSim>tfLocal){ tSim = tfLocal; stop=true }
+            const p = computePositionLevel1(u,theta,g,tSim); wx = p.x; wy = p.y
           } else {
             setFlightTime(tHit)
             if(tSim>tHit){ tSim = tHit; stop=true }
-            pos = computePositionLevel1(u,theta,g,tSim)
-            // compute s along incline and perpendicular distance for correct incline visualization
-            const s = pos.x * Math.cos(alphaRad) + pos.y * Math.sin(alphaRad)
-            const perp = -pos.x * Math.sin(alphaRad) + pos.y * Math.cos(alphaRad)
-            ;(pos as any).s = s
-            ;(pos as any).perp = perp
+            const xprime = u_par * tSim - 0.5 * g_par * tSim * tSim
+            const yprime = u_perp * tSim - 0.5 * g_perp * tSim * tSim
+            // rotate back to world
+            wx = xprime * Math.cos(alphaRad) - yprime * Math.sin(alphaRad)
+            wy = xprime * Math.sin(alphaRad) + yprime * Math.cos(alphaRad)
+            sAlong = xprime
           }
         }
 
-        setPoints((prev:Array<{x:number,y:number,s?:number,perp?:number}>)=>{
-          const next = [...prev,{x:pos.x,y:Math.max(pos.y,0), s:(pos as any).s ?? undefined, perp:(pos as any).perp ?? undefined}]
-          // cap length to keep performance
+        setPoints((prev:Array<{x:number,y:number,s?:number}>)=>{
+          const next = [...prev,{x:wx,y:Math.max(wy,0), s:sAlong}]
           if(next.length>240) next.shift()
           return next
         })
@@ -298,7 +371,7 @@ export default function Simulator({ onScore, playMode, skin, hideControls, param
       <div className="controls">
         <div style={{display:'flex',gap:12,alignItems:'center'}}>
           <label>Level:</label>
-          <select value={level} onChange={(e: React.ChangeEvent<HTMLSelectElement>)=>{setLevel(Number(e.target.value)); reset()}}>
+          <select value={level} onChange={(e: React.ChangeEvent<HTMLSelectElement>)=>{setLevel(Number(e.target.value)); reset()}} disabled={isLaunched}>
             <option value={1}>1 — Normal</option>
             <option value={2}>2 — Horizontal</option>
             <option value={3}>3 — From Height</option>
@@ -308,33 +381,38 @@ export default function Simulator({ onScore, playMode, skin, hideControls, param
 
         <div className="slider">
           <label>Speed: {u} m/s</label>
-          <input type="range" min="1" max="100" value={u} onChange={(e: React.ChangeEvent<HTMLInputElement>)=>setU(Number(e.target.value))} />
+          <input type="range" min="1" max="100" value={u} onChange={(e: React.ChangeEvent<HTMLInputElement>)=>setU(Number(e.target.value))} disabled={isLaunched} />
+          <input type="number" value={u} onChange={(e)=>setU(Number(e.target.value))} style={{width:80,marginLeft:8}} disabled={isLaunched} />
         </div>
 
         {level!==2 && (
           <div className="slider">
             <label>Angle: {theta}°</label>
-            <input type="range" min="0" max="90" value={theta} onChange={(e: React.ChangeEvent<HTMLInputElement>)=>setTheta(Number(e.target.value))} />
+            <input type="range" min="0" max="90" value={theta} onChange={(e: React.ChangeEvent<HTMLInputElement>)=>setTheta(Number(e.target.value))} disabled={isLaunched} />
+            <input type="number" value={theta} onChange={(e)=>setTheta(Number(e.target.value))} style={{width:80,marginLeft:8}} disabled={isLaunched} />
           </div>
         )}
 
-        {level!==1 && (
+        {(level===2 || level===3) && (
           <div className="slider">
             <label>Height: {h} m</label>
-            <input type="range" min="0" max="50" value={h} onChange={(e: React.ChangeEvent<HTMLInputElement>)=>setH(Number(e.target.value))} />
+            <input type="range" min="0" max="50" value={h} onChange={(e: React.ChangeEvent<HTMLInputElement>)=>setH(Number(e.target.value))} disabled={isLaunched} />
+            <input type="number" value={h} onChange={(e)=>setH(Number(e.target.value))} style={{width:80,marginLeft:8}} disabled={isLaunched} />
           </div>
         )}
 
         {level===4 && (
           <div className="slider">
             <label>Incline α: {alpha}°</label>
-            <input type="range" min="0" max="90" value={alpha} onChange={(e: React.ChangeEvent<HTMLInputElement>)=>setAlpha(Number(e.target.value))} />
+            <input type="range" min="0" max="90" value={alpha} onChange={(e: React.ChangeEvent<HTMLInputElement>)=>setAlpha(Number(e.target.value))} disabled={isLaunched} />
+            <input type="number" value={alpha} onChange={(e)=>setAlpha(Number(e.target.value))} style={{width:80,marginLeft:8}} disabled={isLaunched} />
           </div>
         )}
 
         <div className="slider">
           <label>g: {g.toFixed(2)}</label>
-          <input type="range" min="0" max="30" step="0.01" value={g} onChange={(e: React.ChangeEvent<HTMLInputElement>)=>setG(Number(e.target.value))} />
+          <input type="range" min="0" max="30" step="0.01" value={g} onChange={(e: React.ChangeEvent<HTMLInputElement>)=>setG(Number(e.target.value))} disabled={isLaunched} />
+          <input type="number" value={g} onChange={(e)=>setG(Number(e.target.value))} style={{width:80,marginLeft:8}} disabled={isLaunched} />
         </div>
 
         <div style={{display:'flex',gap:8,alignItems:'center'}}>
