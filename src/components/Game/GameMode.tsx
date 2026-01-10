@@ -113,8 +113,8 @@ export default function GameMode({ gravity, gravityPresets, onChangeGravity }: {
   return (
     <div className={`panel game-mode`}>      <h2>Game Mode — Optimization Rounds</h2>
       <div style={{display:'flex',gap:12}}>
-        <div style={{flex:1}} className={`sim-wrap ${envClass}`}>
-          <Simulator hideControls params={{level,u,theta,h,alpha,g}} launchSignal={launchSignal} resetSignal={resetSignal} onFlightComplete={onFlightComplete} skin={skin} playMode={'game'} />
+        <div style={{flex:1}} className={`sim-wrap`}>
+          <Simulator hideControls env={envPreset?.name?.toLowerCase()} params={{level,u,theta,h,alpha,g}} launchSignal={launchSignal} resetSignal={resetSignal} onFlightComplete={onFlightComplete} skin={skin} playMode={'game'} />
         </div>
 
         <div style={{width:320}} className="panel">

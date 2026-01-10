@@ -22,6 +22,54 @@ export default function VisualisationMode({ gravity, gravityPresets, onChangeGra
   const [resetSignal, setResetSignal] = useState(0)
   const [flightActive, setFlightActive] = useState(false)
 
+  // Unit controls
+  const [lengthUnit, setLengthUnit] = useState<'m'|'cm'|'km'|'ft'|'in'>('m')
+  const [speedUnit, setSpeedUnit] = useState<'m/s'|'km/h'|'ft/s'>('m/s')
+
+  const toBaseLength = (val:number, unit:string)=>{
+    switch(unit){
+      case 'm': return val
+      case 'cm': return val / 100
+      case 'km': return val * 1000
+      case 'ft': return val * 0.3048
+      case 'in': return val * 0.0254
+      default: return val
+    }
+  }
+  const fromBaseLength = (val:number, unit:string)=>{
+    switch(unit){
+      case 'm': return val
+      case 'cm': return val * 100
+      case 'km': return val / 1000
+      case 'ft': return val / 0.3048
+      case 'in': return val / 0.0254
+      default: return val
+    }
+  }
+  const toBaseSpeed = (val:number, unit:string)=>{
+    switch(unit){
+      case 'm/s': return val
+      case 'km/h': return val * (1000/3600)
+      case 'ft/s': return val * 0.3048
+      default: return val
+    }
+  }
+  const fromBaseSpeed = (val:number, unit:string)=>{
+    switch(unit){
+      case 'm/s': return val
+      case 'km/h': return val * 3.6
+      case 'ft/s': return val / 0.3048
+      default: return val
+    }
+  }
+
+  // when user edits the textbox with unit, update base state
+  const onSpeedInput = (display:number)=>{
+    setU(toBaseSpeed(display, speedUnit))
+  }
+  const onHeightInput = (display:number)=>{
+    setH(toBaseLength(display, lengthUnit))
+  }
   const compute = ()=>{
     const thetaRad = theta * Math.PI / 180
 
@@ -52,7 +100,7 @@ export default function VisualisationMode({ gravity, gravityPresets, onChangeGra
         const t = timeOfFlightLevel1(u,theta,g)
         setResult(<div>
           <div>Formula: T = (2 * u * sin(θ)) / g</div>
-          <div>Substitute: u={u}, θ={theta}°, g={g}</div>
+          <div>Substitute: u={fromBaseSpeed(u, speedUnit)} {speedUnit}, θ={theta}°, g={g}</div>
           <div>Result: {t.toFixed(6)} s</div>
         </div>); return
       }
@@ -60,16 +108,16 @@ export default function VisualisationMode({ gravity, gravityPresets, onChangeGra
         const r = rangeLevel1(u,theta,g)
         setResult(<div>
           <div>Formula: R = (u^2 * sin(2θ)) / g</div>
-          <div>Substitute: u={u}, θ={theta}°</div>
-          <div>Result: {r.toFixed(6)} m</div>
+          <div>Substitute: u={fromBaseSpeed(u,speedUnit)} {speedUnit}, θ={theta}°</div>
+          <div>Result: {fromBaseLength(r, lengthUnit).toFixed(6)} {lengthUnit}</div>
         </div>); return
       }
       if(selected==='height'){
         const hmax = maxHeightLevel1(u,theta,g)
         setResult(<div>
           <div>Formula: H = (u^2 * sin^2(θ)) / (2 * g)</div>
-          <div>Substitute: u={u}, θ={theta}°</div>
-          <div>Result: {hmax.toFixed(6)} m</div>
+          <div>Substitute: u={fromBaseSpeed(u,speedUnit)} {speedUnit}, θ={theta}°</div>
+          <div>Result: {fromBaseLength(hmax,lengthUnit).toFixed(6)} {lengthUnit}</div>
         </div>); return
       }
       if(selected==='velocity'){
@@ -77,18 +125,17 @@ export default function VisualisationMode({ gravity, gravityPresets, onChangeGra
         const speed = Math.sqrt(pos.vx*pos.vx + pos.vy*pos.vy)
         setResult(<div>
           <div>At t={tValue}s, vx={pos.vx.toFixed(3)}, vy={pos.vy.toFixed(3)}</div>
-          <div>Speed = {speed.toFixed(6)} m/s</div>
+          <div>Speed = {fromBaseSpeed(speed,speedUnit).toFixed(6)} {speedUnit}</div>
         </div>); return
       }
     }
 
-    // level 2
     if(level===2){
       if(selected==='time'){
         const t = timeOfFlightLevel2(h,g)
         setResult(<div>
           <div>Formula: T = sqrt(2 * h / g)</div>
-          <div>Substitute: h={h}, g={g}</div>
+          <div>Substitute: h={fromBaseLength(h,lengthUnit)} {lengthUnit}, g={g}</div>
           <div>Result: {t.toFixed(6)} s</div>
         </div>); return
       }
@@ -97,18 +144,18 @@ export default function VisualisationMode({ gravity, gravityPresets, onChangeGra
         setResult(<div>
           <div>Formula: R = u * T</div>
           <div>T = sqrt(2h/g)</div>
-          <div>Result: {r.toFixed(6)} m</div>
+          <div>Result: {fromBaseLength(r,lengthUnit).toFixed(6)} {lengthUnit}</div>
         </div>); return
       }
       if(selected==='height'){
-        setResult(<div>Max height above the ground = initial height h = {h} m</div>); return
+        setResult(<div>Max height above the ground = initial height h = {fromBaseLength(h,lengthUnit).toFixed(6)} {lengthUnit}</div>); return
       }
       if(selected==='velocity'){
         const pos = computePositionLevel2(u,h,g,tValue)
         const speed = Math.sqrt(pos.vx*pos.vx + pos.vy*pos.vy)
         setResult(<div>
           <div>At t={tValue}s, vx={pos.vx.toFixed(3)}, vy={pos.vy.toFixed(3)}</div>
-          <div>Speed = {speed.toFixed(6)} m/s</div>
+          <div>Speed = {fromBaseSpeed(speed,speedUnit).toFixed(6)} {speedUnit}</div>
         </div>); return
       }
     }
@@ -126,14 +173,14 @@ export default function VisualisationMode({ gravity, gravityPresets, onChangeGra
         const r = rangeLevel3(u,theta,h,g)
         setResult(<div>
           <div>Formula: R = u*cos(θ) * T</div>
-          <div>Result: {r.toFixed(6)} m</div>
+          <div>Result: {fromBaseLength(r,lengthUnit).toFixed(6)} {lengthUnit}</div>
         </div>); return
       }
       if(selected==='height'){
         const hmax = maxHeightLevel3(u,theta,h,g)
         setResult(<div>
           <div>Formula: H = h + (u^2 * sin^2(θ)) / (2 * g)</div>
-          <div>Result: {hmax.toFixed(6)} m</div>
+          <div>Result: {fromBaseLength(hmax,lengthUnit).toFixed(6)} {lengthUnit}</div>
         </div>); return
       }
       if(selected==='velocity'){
@@ -141,7 +188,7 @@ export default function VisualisationMode({ gravity, gravityPresets, onChangeGra
         const speed = Math.sqrt(pos.vx*pos.vx + pos.vy*pos.vy)
         setResult(<div>
           <div>At t={tValue}s, vx={pos.vx.toFixed(3)}, vy={pos.vy.toFixed(3)}</div>
-          <div>Speed = {speed.toFixed(6)} m/s</div>
+          <div>Speed = {fromBaseSpeed(speed,speedUnit).toFixed(6)} {speedUnit}</div>
         </div>); return
       }
     }
@@ -217,8 +264,8 @@ export default function VisualisationMode({ gravity, gravityPresets, onChangeGra
     <div className="panel">
       <h2>Visualisation Mode — Simulation + Calculator</h2>
       <div style={{display:'flex',gap:12}}>
-        <div style={{flex:1}} className={`sim-wrap ${envClass}`}>
-          <Simulator hideControls params={{level,u,theta,h,alpha,g}} skin={'metal'} playMode={'sim'} launchSignal={launchSignal} resetSignal={resetSignal} onFlightComplete={onFlightCompleteLocal} />
+        <div style={{flex:1}} className={`sim-wrap`}>
+          <Simulator hideControls env={envPreset?.name?.toLowerCase()} params={{level,u,theta,h,alpha,g}} skin={'metal'} playMode={'sim'} launchSignal={launchSignal} resetSignal={resetSignal} onFlightComplete={onFlightCompleteLocal} />
         </div>
         <div style={{width:360}} className="panel">
           <div style={{display:'flex',gap:8,alignItems:'center'}}>
@@ -234,8 +281,13 @@ export default function VisualisationMode({ gravity, gravityPresets, onChangeGra
           <div style={{marginTop:8}}>
             <h4>Parameters</h4>
             <div style={{display:'flex',alignItems:'center',gap:8}}>Speed:
-              <input type="range" min={1} max={200} value={u} onChange={(e: React.ChangeEvent<HTMLInputElement>)=>setU(Number(e.target.value))} disabled={flightActive} />
-              <input type="number" value={u} onChange={(e)=>setU(Number(e.target.value))} style={{width:80}} disabled={flightActive} /> {u} m/s
+              <input type="range" min={1} max={200} value={Math.round(fromBaseSpeed(u, speedUnit))} onChange={(e: React.ChangeEvent<HTMLInputElement>)=>onSpeedInput(Number(e.target.value))} disabled={flightActive} />
+              <input type="number" value={Number(fromBaseSpeed(u, speedUnit).toFixed(2))} onChange={(e)=>onSpeedInput(Number(e.target.value))} style={{width:80}} disabled={flightActive} />
+              <select value={speedUnit} onChange={(e)=>setSpeedUnit(e.target.value as any)} disabled={flightActive}>
+                <option value={'m/s'}>m/s</option>
+                <option value={'km/h'}>km/h</option>
+                <option value={'ft/s'}>ft/s</option>
+              </select>
             </div>
 
             {level!==2 && (
@@ -249,8 +301,15 @@ export default function VisualisationMode({ gravity, gravityPresets, onChangeGra
             {(level===2 || level===3) && (
               <div style={{display:'flex',alignItems:'center',gap:8}}>
                 Height:
-                <input type="range" min={0} max={200} value={h} onChange={(e: React.ChangeEvent<HTMLInputElement>)=>setH(Number(e.target.value))} disabled={flightActive} />
-                <input type="number" value={h} onChange={(e)=>setH(Number(e.target.value))} style={{width:80}} disabled={flightActive} /> {h} m
+                <input type="range" min={0} max={200} value={Math.round(fromBaseLength(h, lengthUnit))} onChange={(e: React.ChangeEvent<HTMLInputElement>)=>onHeightInput(Number(e.target.value))} disabled={flightActive} />
+                <input type="number" value={Number(fromBaseLength(h, lengthUnit).toFixed(2))} onChange={(e)=>onHeightInput(Number(e.target.value))} style={{width:80}} disabled={flightActive} />
+                <select value={lengthUnit} onChange={(e)=>setLengthUnit(e.target.value as any)} disabled={flightActive}>
+                  <option value={'m'}>m</option>
+                  <option value={'cm'}>cm</option>
+                  <option value={'km'}>km</option>
+                  <option value={'ft'}>ft</option>
+                  <option value={'in'}>in</option>
+                </select>
               </div>
             )}
 

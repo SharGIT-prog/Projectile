@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { computePositionLevel1, computePositionLevel2, computePositionLevel3, timeOfFlightLevel1, timeOfFlightLevel2, timeOfFlightLevel3, rangeLevel1, rangeLevel2, rangeLevel3, computeFlightTime, computeRange, computeMaxHeight, computeImpactVelocity } from '../../physics/physics' 
 
-export default function Simulator({ onScore, playMode, skin, hideControls, params, launchSignal, resetSignal, onFlightComplete }: { onScore?: (userValue:number,best:number)=>void, playMode?: 'sim'|'game'|'edu', skin?: string, hideControls?: boolean, params?: {level:number,u:number,theta:number,h:number,alpha?:number,g:number}, launchSignal?: number, resetSignal?: number, onFlightComplete?: (results:any)=>void }){
+export default function Simulator({ onScore, playMode, skin, hideControls, params, launchSignal, resetSignal, onFlightComplete, env }: { onScore?: (userValue:number,best:number)=>void, playMode?: 'sim'|'game'|'edu', skin?: string, hideControls?: boolean, params?: {level:number,u:number,theta:number,h:number,alpha?:number,g:number}, launchSignal?: number, resetSignal?: number, onFlightComplete?: (results:any)=>void, env?: string }){
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const [level,setLevel] = useState(params?.level ?? 1)
   const [u,setU] = useState(params?.u ?? 20)
@@ -105,8 +105,112 @@ export default function Simulator({ onScore, playMode, skin, hideControls, param
       const mapX = (wx:number) => Math.round(margin + (wx - worldOffsetX) * localScale)
       const mapY = (wy:number) => Math.round(ch - margin - (wy - 0) * localScale)
 
-      // draw ground using mapped coordinates
+      // draw planet-specific background in the scene area (above ground)
       const groundY = mapY(0)
+      const bgTop = 0
+      const bgBottom = groundY
+      // helper to draw per-planet styles
+      const drawPlanetBg = (name:string|undefined)=>{
+        if(!name) return
+        const n = name.toLowerCase()
+        if(n === 'mercury'){
+          // dark rocky gradient with small crater dots
+          const g1 = ctx.createLinearGradient(0,bgTop,0,bgBottom)
+          g1.addColorStop(0,'#2b2b2b')
+          g1.addColorStop(1,'#151515')
+          ctx.fillStyle = g1
+          ctx.fillRect(0,bgTop,cw,bgBottom)
+          ctx.fillStyle = 'rgba(180,180,180,0.06)'
+          for(let i=0;i<80;i++){ const rx = Math.random()*cw; const ry = Math.random()*bgBottom; ctx.beginPath(); ctx.arc(rx,ry,1+Math.random()*3,0,Math.PI*2); ctx.fill() }
+        } else if(n === 'venus'){
+          // pale yellow cloud swirls
+          const g = ctx.createLinearGradient(0,bgTop,0,bgBottom)
+          g.addColorStop(0,'#fff7db')
+          g.addColorStop(1,'#f5e0b3')
+          ctx.fillStyle = g
+          ctx.fillRect(0,bgTop,cw,bgBottom)
+          ctx.fillStyle = 'rgba(255,255,255,0.06)'
+          for(let i=0;i<30;i++){ ctx.beginPath(); ctx.ellipse(Math.random()*cw, Math.random()*bgBottom, 60+Math.random()*80, 20+Math.random()*30, Math.random(), 0, Math.PI*2); ctx.fill() }
+        } else if(n === 'earth'){
+          const g = ctx.createLinearGradient(0,bgTop,0,bgBottom)
+          g.addColorStop(0,'#a0d8ff')
+          g.addColorStop(0.6,'#4fb36e')
+          g.addColorStop(1,'#2b6ea3')
+          ctx.fillStyle = g
+          ctx.fillRect(0,bgTop,cw,bgBottom)
+          // soft cloud streaks
+          ctx.fillStyle = 'rgba(255,255,255,0.06)'
+          for(let i=0;i<20;i++){ ctx.beginPath(); ctx.ellipse(Math.random()*cw, Math.random()*bgBottom, 120+Math.random()*160, 24+Math.random()*40, Math.random()*0.2, 0, Math.PI*2); ctx.fill() }
+        } else if(n === 'mars'){
+          const g = ctx.createLinearGradient(0,bgTop,0,bgBottom)
+          g.addColorStop(0,'#ff9a76')
+          g.addColorStop(1,'#7a2b1c')
+          ctx.fillStyle = g
+          ctx.fillRect(0,bgTop,cw,bgBottom)
+          ctx.fillStyle = 'rgba(80,30,20,0.06)'
+          for(let i=0;i<60;i++){ ctx.beginPath(); ctx.arc(Math.random()*cw, Math.random()*bgBottom, 1+Math.random()*4,0,Math.PI*2); ctx.fill() }
+        } else if(n === 'jupiter'){
+          // horizontal bands
+          const bands = [{c:'#f1c27a'},{c:'#d0874b'},{c:'#efb87a'},{c:'#c36c30'}]
+          for(let i=0;i<10;i++){ ctx.fillStyle = bands[i % bands.length].c; ctx.fillRect(0, i*(bgBottom/10), cw, bgBottom/10) }
+          // subtle storms
+          ctx.fillStyle = 'rgba(255,255,255,0.06)'
+          ctx.beginPath(); ctx.ellipse(cw*0.7, bgBottom*0.4, 80, 40, 0, 0, Math.PI*2); ctx.fill()
+        } else if(n === 'saturn'){
+          const g = ctx.createLinearGradient(0,bgTop,0,bgBottom)
+          g.addColorStop(0,'#fff1d6')
+          g.addColorStop(1,'#e6d0a1')
+          ctx.fillStyle = g
+          ctx.fillRect(0,bgTop,cw,bgBottom)
+          // faint rings (background arc)
+          ctx.strokeStyle = 'rgba(255,255,255,0.06)'
+          ctx.lineWidth = 4
+          ctx.beginPath()
+          ctx.ellipse(cw*0.5, bgBottom*0.2, cw*0.7, bgBottom*0.5, -0.4, 0, Math.PI)
+          ctx.stroke()
+        } else if(n === 'uranus'){
+          const g = ctx.createLinearGradient(0,bgTop,0,bgBottom)
+          g.addColorStop(0,'#c9f0ff')
+          g.addColorStop(1,'#7bd0e6')
+          ctx.fillStyle = g
+          ctx.fillRect(0,bgTop,cw,bgBottom)
+        } else if(n === 'neptune'){
+          const g = ctx.createLinearGradient(0,bgTop,0,bgBottom)
+          g.addColorStop(0,'#2074b6')
+          g.addColorStop(1,'#072a56')
+          ctx.fillStyle = g
+          ctx.fillRect(0,bgTop,cw,bgBottom)
+        } else if(n === 'pluto'){
+          const g = ctx.createLinearGradient(0,bgTop,0,bgBottom)
+          g.addColorStop(0,'#e9d8c1')
+          g.addColorStop(1,'#927e64')
+          ctx.fillStyle = g
+          ctx.fillRect(0,bgTop,cw,bgBottom)
+        } else if(n === 'moon'){
+          const g = ctx.createLinearGradient(0,bgTop,0,bgBottom)
+          g.addColorStop(0,'#bdbdbd')
+          g.addColorStop(1,'#6f6f6f')
+          ctx.fillStyle = g
+          ctx.fillRect(0,bgTop,cw,bgBottom)
+          ctx.fillStyle = 'rgba(0,0,0,0.06)'
+          for(let i=0;i<120;i++){ ctx.beginPath(); ctx.arc(Math.random()*cw, Math.random()*bgBottom, 1+Math.random()*6,0,Math.PI*2); ctx.fill() }
+        } else {
+          // cosmic / custom
+          const g = ctx.createLinearGradient(0,bgTop,0,bgBottom)
+          g.addColorStop(0,'#0b1020')
+          g.addColorStop(1,'#02030a')
+          ctx.fillStyle = g
+          ctx.fillRect(0,bgTop,cw,bgBottom)
+          // stars
+          ctx.fillStyle = 'rgba(130,100,255,0.6)'
+          for(let i=0;i<80;i++){ ctx.fillRect(Math.random()*cw, Math.random()*bgBottom, 1+Math.random()*2, 1+Math.random()*2) }
+        }
+      }
+
+      // draw background for provided env
+      drawPlanetBg(env)
+
+      // draw ground (solid) on top
       ctx.fillStyle = '#123'
       ctx.fillRect(0, groundY, cw, ch - groundY)
 
