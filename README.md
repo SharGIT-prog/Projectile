@@ -36,8 +36,7 @@ License: MIT
 - CI: a GitHub workflow is included to run `npm test` on push/PR.
 
 ## Deployment
-- Quick deploy (Vercel / Netlify): push to GitHub and connect the repo. Use `npm run build` as the build command and `dist` as the output folder (Vite default). 
-- Docker: optionally build a static server image by serving the `dist` folder with a simple Nginx container.
+- Vercel 
 
 ## Next steps
 - Add audio feedback and more skins
