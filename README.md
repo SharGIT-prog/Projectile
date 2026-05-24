@@ -24,7 +24,7 @@ License: MIT
 
 ---
 
-## Visual polish & skins added ✅
+## Visual polish & skins added 
 - Canvas trail and particle puff on launch
 - Multiple skin SVGs included (metal, tennis, cannon)
 
